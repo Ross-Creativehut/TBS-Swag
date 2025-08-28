@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!--
+  CANONICAL VERSION
+  This is the single canonical file to use and share.
+  HOW TO USE
+  1) Save this file as index.html and open it in a modern browser.
+  2) Edit quantities directly in the table (step of 50). Changes auto-save to localStorage.
+  3) Click an image to replace it (PNG/JPG/SVG). Click an item name to edit it.
+  4) Use Search to filter by item name and the Low Stock toggle to show items with any region ≤ 100.
+  5) Import CSV (headers: Swag Item,IAD,CMH,SBN,ATL,JAN) to replace current data. Numbers will snap to the nearest 50.
+  6) Export CSV to download the current (filtered or full) dataset.
+  7) Reset Data restores a fresh randomized dataset (1000–5000, nearest 50).
+  8) Share as **view-only** by adding `?view=1` to the URL.
+  -->
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Amazon Think Big — Swag Inventory</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 1px, 1px); white-space: nowrap; border: 0; }
+    th button { display: inline-flex; align-items: center; gap: .25rem; }
+    th[scope="col"] { position: sticky; top: 0; background: white; z-index: 1; }
+    .clickable { cursor: pointer; }
+  </style>
+</head>
+<body class="min-h-screen bg-gray-50 text-gray-900">
+  <!-- Header -->
+  <header class="bg-[#232F3E] text-white">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+      <div>
+        <h1 class="text-xl md:text-2xl font-semibold tracking-tight">Amazon Think Big — Swag Inventory</h1>
+        <p class="text-white/80 text-sm md:text-base">Quick overview of swag stock by region. Edit numbers inline and keep everyone in sync.</p>
+      </div>
+      <div class="hidden sm:block">
+        <span class="inline-flex items-center rounded-full bg-[#FF9900] px-3 py-1 text-xs font-medium text-black">Offline-friendly • No logins</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto p-4 sm:p-6">
+    <div class="rounded-2xl bg-white shadow">
+      <!-- Controls -->
+      <div class="p-4 md:p-6 border-b border-gray-200">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <div class="flex flex-1 items-center gap-3">
+            <label for="search" class="sr-only">Search items</label>
+            <div class="relative flex-1 max-w-xs">
+              <input id="search" type="text" placeholder="Search items…" class="w-full rounded-xl border border-gray-300 px-3 py-2 pr-9 text-sm focus:outline-none focus:ring-2 focus:ring-[#FF9900]" />
+              <div class="pointer-events-none absolute inset-y-0 right-2 flex items-center text-gray-400">🔎</div>
+            </div>
+            <label class="inline-flex select-none items-center gap-2 text-sm">
+              <input id="lowOnly" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-[#FF9900] focus:ring-[#FF9900]" />
+              Low stock only (≤ 100)
+            </label>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <input id="csvFile" type="file" accept=".csv" class="hidden" />
+            <button id="importBtn" class="rounded-xl bg-white border border-gray-300 px-3 py-2 text-sm font-medium hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-[#FF9900]" aria-label="Import CSV">Import CSV</button>
+            <button id="exportBtn" class="rounded-xl bg-[#232F3E] text-white px-3 py-2 text-sm font-medium hover:opacity-95 focus:outline-none focus:ring-2 focus:ring-[#FF9900]" aria-label="Export CSV">Export CSV</button>
+            <button id="resetBtn" class="rounded-xl bg-orange-50 text-[#8a4b00] border border-orange-200 px-3 py-2 text-sm font-medium hover:bg-orange-100 focus:outline-none focus:ring-2 focus:ring-[#FF9900]" aria-label="Reset data">Reset Data</button>
+          </div>
+        </div>
+        <p class="mt-2 text-xs text-gray-500">Tips: Click an <strong>image</strong> to replace it. Click a <strong>name</strong> to edit. CSV schema: <code>Swag Item,IAD,CMH,SBN,ATL,JAN</code>. Numbers snap to the nearest 50.</p>
+      </div>
+
+      <!-- Table -->
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead class="text-left text-xs uppercase tracking-wide text-gray-600 border-b border-gray-200">
+            <tr>
+              <th scope="col" class="px-4 py-3 whitespace-nowrap">
+                <span class="text-gray-700">Image</span>
+              </th>
+              <th scope="col" class="px-4 py-3">
+                <button data-sort="item" class="font-semibold">Swag Item <span class="sort-indicator"></span></button>
+              </th>
+              <th scope="col" class="px-4 py-3 text-right">
+                <button data-sort="IAD" class="font-semibold">IAD <span class="sort-indicator"></span></button>
+              </th>
+              <th scope="col" class="px-4 py-3 text-right">
+                <button data-sort="CMH" class="font-semibold">CMH <span class="sort-indicator"></span></button>
+              </th>
+              <th scope="col" class="px-4 py-3 text-right">
+                <button data-sort="SBN" class="font-semibold">SBN <span class="sort-indicator"></span></button>
+              </th>
+              <th scope="col" class="px-4 py-3 text-right">
+                <button data-sort="ATL" class="font-semibold">ATL <span class="sort-indicator"></span></button>
+              </th>
+              <th scope="col" class="px-4 py-3 text-right">
+                <button data-sort="JAN" class="font-semibold">JAN <span class="sort-indicator"></span></button>
+              </th>
+              <th scope="col" class="px-4 py-3 text-right">
+                <button data-sort="total" class="font-semibold">Total <span class="sort-indicator"></span></button>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="tbody" class="divide-y divide-gray-100"></tbody>
+          <tfoot class="bg-gray-50 text-sm font-semibold">
+            <tr>
+              <td class="px-4 py-3" colspan="2">Totals (visible rows)</td>
+              <td id="totIAD" class="px-4 py-3 text-right">0</td>
+              <td id="totCMH" class="px-4 py-3 text-right">0</td>
+              <td id="totSBN" class="px-4 py-3 text-right">0</td>
+              <td id="totATL" class="px-4 py-3 text-right">0</td>
+              <td id="totJAN" class="px-4 py-3 text-right">0</td>
+              <td id="totALL" class="px-4 py-3 text-right">0</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- Footer -->
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 p-4 md:p-6 border-t border-gray-200">
+        <div class="text-xs text-gray-500">Last updated: <span id="lastUpdated">—</span></div>
+        <label class="inline-flex items-center gap-2 text-xs text-gray-600">
+          <input id="exportFiltered" type="checkbox" class="h-4 w-4 rounded border-gray-300 text-[#FF9900] focus:ring-[#FF9900]" />
+          Export only filtered rows
+        </label>
+      </div>
+    </div>
+
+    <div id="sr-updates" aria-live="polite" class="sr-only"></div>
+  </main>
+
+  <script>
+    // -----------------------------
+    // Config
+    // -----------------------------
+    const STORAGE_KEY = 'tbs-swag-inventory-v2';
+    const LOW_STOCK_THRESHOLD = 100; // changed from 5 to 100
+
+    // -----------------------------
+    // Utilities
+    // -----------------------------
+    function fmt(n){ return Number.isFinite(n) ? n.toLocaleString() : '0'; }
+    function snap50(n){ return Math.max(0, Math.round((parseInt(n,10)||0)/50)*50); }
+    function rnd50(min, max){
+      const steps = Math.floor((max - min)/50) + 1;
+      return min + (Math.floor(Math.random() * steps) * 50);
+    }
+    function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c])); }
+    function formatDate(ts){ try { return new Date(ts).toLocaleString(); } catch { return '—'; } }
+    function uid(){ return 'r' + Math.random().toString(36).slice(2,8) + Date.now().toString(36); }
+
+    // -----------------------------
+    // Stock images (inline SVG, data URIs)
+    // -----------------------------
+    function svgDataUri(svg){ return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(svg); }
+    function themedCard(bg, fg, inner){
+      return "<?xml version='1.0' encoding='UTF-8'?>\n<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'>\n  <rect width='128' height='128' rx='16' fill='"+bg+"'/>\n  <g fill='"+fg+"' stroke='none'>"+inner+"</g>\n</svg>";
+    }
+    function palette(seed){
+      const hue = Math.abs(hashCode(seed)) % 360;
+      return { bg: `hsl(${hue}, 70%, 88%)`, fg: `hsl(${hue}, 65%, 25%)` };
+    }
+    function hashCode(str){ let h=0; for(let i=0;i<str.length;i++){ h=(h<<5)-h+str.charCodeAt(i); h|=0;} return h; }
+
+    const ICONS = {
+      'Sticker Pack': (p)=> themedCard(p.bg, p.fg, "<rect x='26' y='34' width='64' height='64' rx='8'/><rect x='38' y='26' width='64' height='64' rx='8' opacity='0.6'/><rect x='22' y='22' width='64' height='64' rx='8' opacity='0.35'/>"),
+      'Lanyard': (p)=> themedCard(p.bg, p.fg, "<path d='M64 22c-10 0-18 8-18 18 0 8 5 15 12 17l-10 32h32L70 57c7-2 12-9 12-17 0-10-8-18-18-18z'/>"),
+      'Notebook A5': (p)=> themedCard(p.bg, p.fg, "<rect x='32' y='22' width='64' height='84' rx='6'/><rect x='36' y='22' width='8' height='84' rx='2' fill='white' opacity='0.7'/>"),
+      'Water Bottle': (p)=> themedCard(p.bg, p.fg, "<path d='M54 30h20v10H54z'/><path d='M50 40h28l-4 56H54z'/><rect x='58' y='22' width='12' height='8' rx='2'/>"),
+      'T-Shirt (M)': (p)=> themedCard(p.bg, p.fg, "<path d='M32 40l16-10 12 8 12-8 24 10-10 12-8-4v48H50V48l-8 4z'/><text x='64' y='86' font-size='28' text-anchor='middle' fill='white' font-family='Arial' font-weight='700'>M</text>"),
+      'T-Shirt (L)': (p)=> themedCard(p.bg, p.fg, "<path d='M32 40l16-10 12 8 12-8 24 10-10 12-8-4v48H50V48l-8 4z'/><text x='64' y='86' font-size='28' text-anchor='middle' fill='white' font-family='Arial' font-weight='700'>L</text>"),
+      'Hoodie': (p)=> themedCard(p.bg, p.fg, "<path d='M40 44l24-16 24 16v56H40z'/><path d='M64 28c-6 0-12 6-12 12v8h24v-8c0-6-6-12-12-12z' opacity='0.7'/>"),
+      'Gel Pen': (p)=> themedCard(p.bg, p.fg, "<path d='M36 90l44-52 12 12-52 44-12 4z'/><rect x='80' y='30' width='16' height='8' rx='2'/>"),
+      'Enamel Pin': (p)=> themedCard(p.bg, p.fg, "<circle cx='64' cy='54' r='20'/><rect x='60' y='70' width='8' height='24' rx='4'/>"),
+      'Tote Bag': (p)=> themedCard(p.bg, p.fg, "<rect x='34' y='50' width='60' height='46' rx='8'/><path d='M46 50c0-10 8-18 18-18s18 8 18 18h-8c0-6-4-10-10-10s-10 4-10 10h-8z'/>"),
+    };
+
+    function stockImageFor(name){
+      const base = name.replace(/\s*\(.*\)$/, '');
+      const p = palette(name);
+      const make = ICONS[name] || ICONS[base];
+      if (make) return svgDataUri(make(p));
+      // Fallback: text initials card
+      const initials = base.split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+      const svg = "<?xml version='1.0' encoding='UTF-8'?>\n<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 128 128'>\n  <rect width='128' height='128' rx='16' fill='"+p.bg+"'/>\n  <text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-family='Inter, Arial, sans-serif' font-size='44' fill='"+p.fg+"' font-weight='700'>"+escapeHtml(initials)+"</text>\n</svg>";
+      return svgDataUri(svg);
+    }
+
+    // -----------------------------
+    // Data & Persistence
+    // -----------------------------
+    function makeRow(item){
+      return {
+        id: uid(),
+        item,
+        IAD: rnd50(1000, 5000),
+        CMH: rnd50(1000, 5000),
+        SBN: rnd50(1000, 5000),
+        ATL: rnd50(1000, 5000),
+        JAN: rnd50(1000, 5000),
+        img: stockImageFor(item)
+      };
+    }
+
+    function defaultData(){
+      const names = [
+        'Sticker Pack','Lanyard','Notebook A5','Water Bottle','T-Shirt (M)',
+        'T-Shirt (L)','Hoodie','Gel Pen','Enamel Pin','Tote Bag'
+      ];
+      return names.map(makeRow);
+    }
+
+    function saveState(){ const { data, lastUpdated } = state; localStorage.setItem(STORAGE_KEY, JSON.stringify({ data, lastUpdated })); }
+    function loadState(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed.data)) return null;
+        // ensure ids & images
+        parsed.data = parsed.data.map(r => ({
+          id: r.id || uid(),
+          item: r.item || 'Untitled',
+          IAD: snap50(r.IAD||0), CMH: snap50(r.CMH||0), SBN: snap50(r.SBN||0), ATL: snap50(r.ATL||0), JAN: snap50(r.JAN||0),
+          img: r.img || stockImageFor(r.item || 'Untitled')
+        }));
+        return parsed;
+      } catch { return null; }
+    }
+
+    function resetState(){ state.data = defaultData(); state.lastUpdated = Date.now(); saveState(); render(); }
+
+    // -----------------------------
+    // State
+    // -----------------------------
+    const state = { data: [], sortKey: 'item', sortDir: 'asc', search: '', lowOnly: false, lastUpdated: Date.now() };
+
+    // -----------------------------
+    // DOM refs
+    // -----------------------------
+    const tbody = document.getElementById('tbody');
+    const searchEl = document.getElementById('search');
+    const lowOnlyEl = document.getElementById('lowOnly');
+    const lastUpdatedEl = document.getElementById('lastUpdated');
+    const totIAD = document.getElementById('totIAD');
+    const totCMH = document.getElementById('totCMH');
+    const totSBN = document.getElementById('totSBN');
+    const totATL = document.getElementById('totATL');
+    const totJAN = document.getElementById('totJAN');
+    const totALL = document.getElementById('totALL');
+    const srLive = document.getElementById('sr-updates');
+
+    const csvFile = document.getElementById('csvFile');
+    const importBtn = document.getElementById('importBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const exportFiltered = document.getElementById('exportFiltered');
+    const resetBtn = document.getElementById('resetBtn');
+
+    // hidden image file input for row image changes
+    const imgFileInput = document.createElement('input');
+    imgFileInput.type = 'file';
+    imgFileInput.accept = 'image/*';
+    imgFileInput.className = 'hidden';
+    document.body.appendChild(imgFileInput);
+
+    // -----------------------------
+    // Derived helpers
+    // -----------------------------
+    function anyLow(item){ return item.IAD<=LOW_STOCK_THRESHOLD || item.CMH<=LOW_STOCK_THRESHOLD || item.SBN<=LOW_STOCK_THRESHOLD || item.ATL<=LOW_STOCK_THRESHOLD || item.JAN<=LOW_STOCK_THRESHOLD; }
+
+    function computeTotals(rows){
+      const t = { IAD:0, CMH:0, SBN:0, ATL:0, JAN:0, ALL:0 };
+      for (const r of rows){ t.IAD+=r.IAD; t.CMH+=r.CMH; t.SBN+=r.SBN; t.ATL+=r.ATL; t.JAN+=r.JAN; }
+      t.ALL = t.IAD + t.CMH + t.SBN + t.ATL + t.JAN; return t;
+    }
+
+    function getDisplayedRows(){
+      let rows = state.data.map(r => ({...r, _total: r.IAD + r.CMH + r.SBN + r.ATL + r.JAN }));
+      if (state.search){ const q = state.search.toLowerCase(); rows = rows.filter(r => r.item.toLowerCase().includes(q)); }
+      if (state.lowOnly){ rows = rows.filter(anyLow); }
+      const key = state.sortKey; const dir = state.sortDir === 'asc' ? 1 : -1;
+      rows.sort((a,b)=>{
+        const av = key==='item' ? a.item.toLowerCase() : (key==='total'?a._total:a[key]);
+        const bv = key==='item' ? b.item.toLowerCase() : (key==='total'?b._total:b[key]);
+        if (av < bv) return -1*dir; if (av > bv) return 1*dir; return 0;
+      });
+      return rows;
+    }
+
+    // -----------------------------
+    // Render
+    // -----------------------------
+    function render(){
+      const rows = getDisplayedRows();
+      tbody.innerHTML = '';
+      rows.forEach((r) => {
+        const low = anyLow(r);
+        const tr = document.createElement('tr');
+        tr.className = low ? 'bg-amber-50' : '';
+        tr.innerHTML = `
+          <td class="px-4 py-3">
+            <img src="${r.img}" data-id="${r.id}" alt="${escapeHtml(r.item)} thumbnail" title="Click to change image" class="h-16 w-16 rounded-lg object-cover clickable" />
+          </td>
+          <td class="px-4 py-3 align-top">
+            <div class="font-medium">
+              <span class="item-text clickable" data-id="${r.id}" title="Click to edit name">${escapeHtml(r.item)}</span>
+              <input class="item-input hidden w-full max-w-xs mt-1 rounded-lg border border-gray-300 px-2 py-1 focus:outline-none focus:ring-2 focus:ring-[#FF9900]" data-id="${r.id}" value="${escapeHtml(r.item)}" />
+            </div>
+          </td>
+          ${renderNumberCell(r, 'IAD')}
+          ${renderNumberCell(r, 'CMH')}
+          ${renderNumberCell(r, 'SBN')}
+          ${renderNumberCell(r, 'ATL')}
+          ${renderNumberCell(r, 'JAN')}
+          <td class="px-4 py-3 text-right font-semibold">${fmt(r._total)}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      const totals = computeTotals(rows);
+      totIAD.textContent = fmt(totals.IAD);
+      totCMH.textContent = fmt(totals.CMH);
+      totSBN.textContent = fmt(totals.SBN);
+      totATL.textContent = fmt(totals.ATL);
+      totJAN.textContent = fmt(totals.JAN);
+      totALL.textContent = fmt(totals.ALL);
+
+      lastUpdatedEl.textContent = formatDate(state.lastUpdated);
+      srLive.textContent = `Totals updated. IAD ${totals.IAD}, CMH ${totals.CMH}, SBN ${totals.SBN}, ATL ${totals.ATL}, JAN ${totals.JAN}, Grand Total ${totals.ALL}.`;
+
+      document.querySelectorAll('th button[data-sort]').forEach(btn => {
+        const k = btn.getAttribute('data-sort');
+        const span = btn.querySelector('.sort-indicator');
+        if (!span) return;
+        if (k === state.sortKey) { span.textContent = state.sortDir === 'asc' ? '▲' : '▼'; span.className = 'sort-indicator text-gray-900'; }
+        else { span.textContent = ''; span.className = 'sort-indicator'; }
+      });
+    }
+
+    function renderNumberCell(r, key){
+      const low = r[key] <= LOW_STOCK_THRESHOLD;
+      const badge = low ? '<span class="ml-1 rounded-full bg-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 align-middle">Low</span>' : '';
+      return `
+        <td class="px-4 py-3 text-right">
+          <div class="inline-flex items-center gap-2">
+            <input type="number" inputmode="numeric" min="0" step="50"
+              aria-label="${key} quantity for ${escapeHtml(r.item)}"
+              class="w-24 rounded-lg border border-gray-300 px-2 py-1 text-right focus:outline-none focus:ring-2 focus:ring-[#FF9900]"
+              value="${r[key]}"
+              data-id="${r.id}"
+              data-key="${key}" />
+            ${badge}
+          </div>
+        </td>`;
+    }
+
+    // -----------------------------
+    // Events
+    // -----------------------------
+
+    // quantity edits (delegate)
+    tbody.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t && t.matches('input[type="number"][data-id]')){
+        const id = t.getAttribute('data-id');
+        const key = t.getAttribute('data-key');
+        const val = snap50(t.value);
+        const row = state.data.find(x => x.id === id);
+        if (!row) return;
+        row[key] = val;
+        state.lastUpdated = Date.now();
+        saveState();
+        render();
+      }
+    });
+
+    // click image to change
+    let pendingImgRowId = null;
+    tbody.addEventListener('click', (e) => {
+      const img = e.target.closest('img[data-id]');
+      if (img){ pendingImgRowId = img.getAttribute('data-id'); imgFileInput.click(); return; }
+      const nameSpan = e.target.closest('.item-text');
+      if (nameSpan){
+        const id = nameSpan.getAttribute('data-id');
+        const input = tbody.querySelector(`.item-input[data-id="${id}"]`);
+        if (input){ nameSpan.classList.add('hidden'); input.classList.remove('hidden'); input.focus(); input.select(); }
+      }
+    });
+
+    imgFileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file || !pendingImgRowId) { e.target.value=''; return; }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const row = state.data.find(x => x.id === pendingImgRowId);
+        if (row){ row.img = reader.result; state.lastUpdated = Date.now(); saveState(); render(); }
+        pendingImgRowId = null; imgFileInput.value = '';
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // name edit commit on blur / Enter / Escape
+    tbody.addEventListener('keydown', (e) => {
+      const input = e.target.closest('.item-input');
+      if (!input) return;
+      if (e.key === 'Enter') { input.blur(); }
+      if (e.key === 'Escape') { input.value = input.getAttribute('value'); input.blur(); }
+    });
+
+    tbody.addEventListener('blur', (e) => {
+      const input = e.target.closest('.item-input');
+      if (!input) return;
+      const id = input.getAttribute('data-id');
+      const span = tbody.querySelector(`.item-text[data-id="${id}"]`);
+      const row = state.data.find(x => x.id === id);
+      if (row && span){
+        const newName = input.value.trim() || row.item;
+        row.item = newName;
+        // If the image was an auto stock image before and user never customized, refresh to match new name
+        if (row.img && row.img.startsWith('data:image/svg+xml') && (ICONS[newName] || ICONS[newName.replace(/\s*\(.*\)$/, '')])){
+          row.img = stockImageFor(newName);
+        }
+        input.setAttribute('value', escapeHtml(newName));
+        state.lastUpdated = Date.now();
+        saveState();
+        render();
+      }
+    }, true);
+
+    // Sorting buttons
+    document.querySelectorAll('th button[data-sort]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const k = btn.getAttribute('data-sort');
+        if (state.sortKey === k){ state.sortDir = state.sortDir === 'asc' ? 'desc' : 'asc'; }
+        else { state.sortKey = k; state.sortDir = 'asc'; }
+        render();
+      });
+      btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); btn.click(); } });
+      btn.setAttribute('role', 'button');
+      btn.setAttribute('tabindex', '0');
+      btn.setAttribute('aria-label', 'Sort by ' + btn.textContent.trim());
+    });
+
+    // Search & Low-only
+    searchEl.addEventListener('input', () => { state.search = searchEl.value.trim(); render(); });
+    lowOnlyEl.addEventListener('change', () => { state.lowOnly = lowOnlyEl.checked; render(); });
+
+    // Import / Export / Reset
+    importBtn.addEventListener('click', () => csvFile.click());
+    csvFile.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const text = await file.text();
+      try {
+        const rows = parseCSV(text);
+        const headers = rows.shift().map(h => h.trim());
+        const expected = ['Swag Item','IAD','CMH','SBN','ATL','JAN'];
+        if (headers.join(',') !== expected.join(',')) { alert('Invalid CSV headers. Expected: ' + expected.join(', ')); return; }
+        const data = rows.filter(r => r.length>0 && r.some(c => String(c).trim()!==''))
+          .map(cols => ({
+            id: uid(),
+            item: String(cols[0]??'Untitled').trim() || 'Untitled',
+            IAD: snap50(cols[1]), CMH: snap50(cols[2]), SBN: snap50(cols[3]), ATL: snap50(cols[4]), JAN: snap50(cols[5]),
+            img: stockImageFor(String(cols[0]??'Untitled').trim() || 'Untitled')
+          }));
+        if (!data.length) { alert('No data rows found in CSV.'); return; }
+        state.data = data; state.lastUpdated = Date.now(); saveState(); render();
+      } catch (err) { console.error(err); alert('Could not import CSV. Please check the format.'); }
+      finally { e.target.value=''; }
+    });
+
+    exportBtn.addEventListener('click', () => {
+      const rows = exportFiltered.checked ? getDisplayedRows() : state.data.map(r=>({...r,_total: r.IAD+r.CMH+r.SBN+r.ATL+r.JAN}));
+      const header = ['Swag Item','IAD','CMH','SBN','ATL','JAN'];
+      const body = rows.map(r => [r.item, r.IAD, r.CMH, r.SBN, r.ATL, r.JAN]);
+      const csv = toCSV([header, ...body]);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const stamp = new Date().toISOString().replace(/[:T]/g,'-').slice(0,19);
+      a.download = `swag-inventory-${stamp}.csv`;
+      document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    resetBtn.addEventListener('click', () => { if (confirm('Reset to a fresh randomized dataset? This will overwrite current data.')) resetState(); });
+
+    // -----------------------------
+    // CSV helpers
+    // -----------------------------
+    function parseCSV(text){
+      const rows = []; let i=0, field='', row=[], inQuotes=false; const len=text.length;
+      while (i < len){ const c=text[i]; if (inQuotes){ if (c==='"'){ if (text[i+1]==='"'){ field+='"'; i++; } else { inQuotes=false; } } else { field+=c; } }
+        else { if (c==='"'){ inQuotes=true; } else if (c===','){ row.push(field); field=''; } else if (c==='\n'){ row.push(field); rows.push(row); row=[]; field=''; } else if (c==='\r'){ } else { field+=c; } } i++; }
+      if (field.length || row.length){ row.push(field); rows.push(row); }
+      return rows;
+    }
+    function toCSV(matrix){
+      return matrix.map(r => r.map(cell => { const s=String(cell??''); return /[",\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s; }).join(',')).join('\n');
+    }
+
+    // -----------------------------
+    // Init
+    // -----------------------------
+    const loaded = loadState();
+    if (loaded) { state.data = loaded.data; state.lastUpdated = loaded.lastUpdated || Date.now(); }
+    else { state.data = defaultData(); state.lastUpdated = Date.now(); saveState(); }
+    render();
+  </script>
+
+  <!-- Read-only overlay via URL param ?view=1 -->
+  <script>
+    (function(){
+      var params = new URLSearchParams(location.search);
+      var viewParam = (params.get('view') || '').toString().toLowerCase();
+      var READ_ONLY = (viewParam === '1' || viewParam === 'true' || viewParam === 'yes');
+      if (!READ_ONLY) return;
+
+      // Visual badge
+      try {
+        document.title += ' — View Only';
+        var h1 = document.querySelector('header h1');
+        if (h1){
+          var badge = document.createElement('span');
+          badge.className = 'ml-2 rounded-full bg-gray-200 text-gray-800 px-2 py-0.5 text-xs align-middle';
+          badge.textContent = 'View Only';
+          h1.appendChild(badge);
+        }
+      } catch(e){}
+
+      // Hide mutation controls (keep Export)
+      var hide = function(sel){ var el = document.querySelector(sel); if (el) el.classList.add('hidden'); };
+      hide('#importBtn');
+      hide('#resetBtn');
+      hide('#csvFile');
+
+      function disableEditing(){
+        document.querySelectorAll('input[type="number"]').forEach(function(inp){
+          inp.setAttribute('disabled','');
+          inp.classList.add('bg-gray-100','text-gray-500','cursor-not-allowed');
+        });
+        document.querySelectorAll('.item-text').forEach(function(el){
+          el.classList.remove('clickable');
+          el.classList.add('text-gray-500');
+        });
+      }
+
+      // Block clicks that would trigger editing of names/images
+      document.addEventListener('click', function(e){
+        if (e.target.closest('img[data-id]') || e.target.closest('.item-text') || e.target.closest('.item-input')){
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      }, true);
+
+      // Prevent saving
+      if (typeof saveState === 'function'){
+        window._saveState = saveState;
+        window.saveState = function(){};
+      }
+
+      // Keep disabled after re-render
+      if (typeof render === 'function'){
+        var _render = render;
+        window.render = function(){ _render(); disableEditing(); };
+      }
+      disableEditing();
+    })();
+  </script>
+</body>
+</html>
