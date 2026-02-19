@@ -1,0 +1,208 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users & Auth ───────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  passwordHash  String
+  role          String    @default("VIEWER") // ADMIN, TRAINER, VIEWER
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  trainer       Trainer?
+  sessions      Session[]
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ─── Regions ────────────────────────────────────────────────────
+
+model Region {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  color       String    @default("#3b82f6")
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  trainers    TrainerRegion[]
+  workshops   Workshop[]
+  bookings    Booking[]
+}
+
+// ─── Trainers ───────────────────────────────────────────────────
+
+model Trainer {
+  id            String    @id @default(cuid())
+  userId        String    @unique
+  bio           String?
+  phone         String?
+  specialties   String?   // JSON array stored as string
+  calendarId    String?   // Google Calendar ID for this trainer
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  regions       TrainerRegion[]
+  workshops     Workshop[]
+  bookings      Booking[]
+  availability  TrainerAvailability[]
+}
+
+model TrainerRegion {
+  id        String  @id @default(cuid())
+  trainerId String
+  regionId  String
+
+  trainer   Trainer @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+  region    Region  @relation(fields: [regionId], references: [id], onDelete: Cascade)
+
+  @@unique([trainerId, regionId])
+}
+
+model TrainerAvailability {
+  id        String   @id @default(cuid())
+  trainerId String
+  dayOfWeek Int      // 0=Sunday, 6=Saturday
+  startTime String   // "09:00"
+  endTime   String   // "17:00"
+  active    Boolean  @default(true)
+
+  trainer   Trainer  @relation(fields: [trainerId], references: [id], onDelete: Cascade)
+}
+
+// ─── Workshops / Events ─────────────────────────────────────────
+
+model Workshop {
+  id              String    @id @default(cuid())
+  title           String
+  slug            String    @unique
+  description     String?
+  category        String    @default("workshop") // workshop, assembly, event, training
+  duration        Int       @default(60) // minutes
+  maxParticipants Int?
+  minParticipants Int?
+  price           Float     @default(0)
+  ageRange        String?   // e.g. "KS1", "KS2", "KS3", "KS4", "All"
+  requirements    String?   // equipment/room requirements
+  imageUrl        String?
+  active          Boolean   @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  trainerId       String?
+  regionId        String?
+  bookingFormId   String?
+
+  trainer         Trainer?      @relation(fields: [trainerId], references: [id])
+  region          Region?       @relation(fields: [regionId], references: [id])
+  bookingForm     BookingForm?  @relation(fields: [bookingFormId], references: [id])
+  bookings        Booking[]
+}
+
+// ─── Custom Booking Forms ───────────────────────────────────────
+
+model BookingForm {
+  id          String    @id @default(cuid())
+  name        String
+  description String?
+  fields      String    // JSON array of form field definitions
+  active      Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  workshops   Workshop[]
+}
+
+// ─── Bookings ───────────────────────────────────────────────────
+
+model Booking {
+  id              String    @id @default(cuid())
+  referenceNumber String    @unique
+  status          String    @default("PENDING") // PENDING, CONFIRMED, CANCELLED, COMPLETED
+
+  // School details
+  schoolName      String
+  schoolAddress   String?
+  schoolPostcode  String?
+  contactName     String
+  contactEmail    String
+  contactPhone    String?
+
+  // Booking details
+  workshopId      String
+  trainerId       String?
+  regionId        String?
+  date            DateTime
+  startTime       String    // "09:00"
+  endTime         String?   // "10:00"
+  participants    Int?
+  totalPrice      Float     @default(0)
+
+  // Custom form data
+  formData        String?   // JSON object of custom form responses
+
+  // Notes
+  schoolNotes     String?   // Notes from the school
+  adminNotes      String?   // Internal notes
+
+  // Google Calendar
+  googleEventId   String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  workshop        Workshop  @relation(fields: [workshopId], references: [id])
+  trainer         Trainer?  @relation(fields: [trainerId], references: [id])
+  region          Region?   @relation(fields: [regionId], references: [id])
+  statusHistory   BookingStatusHistory[]
+}
+
+model BookingStatusHistory {
+  id        String   @id @default(cuid())
+  bookingId String
+  status    String
+  note      String?
+  changedBy String?  // User ID
+  createdAt DateTime @default(now())
+
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+}
+
+// ─── Google Calendar Integration ────────────────────────────────
+
+model GoogleCalendarToken {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  accessToken  String
+  refreshToken String
+  expiresAt    DateTime
+  calendarId   String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// ─── Settings ───────────────────────────────────────────────────
+
+model Setting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+}
